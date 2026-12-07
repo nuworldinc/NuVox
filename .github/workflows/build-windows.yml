@@ -1,0 +1,25 @@
+name: Build NuVox for Windows
+
+on:
+  workflow_dispatch:
+  push:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check out the project
+        uses: actions/checkout@v4
+
+      - name: Build NuVox (VST3 + Standalone, Release)
+        shell: pwsh
+        working-directory: NuVox
+        run: ./build-windows.ps1
+
+      - name: Upload the Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: NuVox-Windows
+          path: |
+            NuVox/build-windows/NuVox_artefacts/Release/VST3/NuVox.vst3
+            NuVox/build-windows/NuVox_artefacts/Release/Standalone/NuVox.exe
