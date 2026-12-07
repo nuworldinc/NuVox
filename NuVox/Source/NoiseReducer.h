@@ -1,3 +1,15 @@
+Chat — Chinana
+
+
+
+
+
+
+
+
+
+
+NoiseReducer.h — the fixed file
 #pragma once
 
 #include <juce_dsp/juce_dsp.h>
@@ -85,6 +97,7 @@ public:
         fftIn.fill ({ 0.0f, 0.0f });
         fftOut.fill ({ 0.0f, 0.0f });
         noiseEst.fill (0.0f);
+        broadbandFloor = 0.0f;
         smoothGain.fill (1.0f);
         lastMag.fill (0.0f);
         lastGain.fill (1.0f);
@@ -170,6 +183,8 @@ private:
         const bool frameAudible = frameRms > 1.0e-4f;   // -80 dBFS
 
         updateNoiseEstimate (mag, frameAudible);
+        if (frameAudible)
+            updateBroadbandFloor (mag);
         applyGains (mag);
 
         fft.perform (fftOut.data(), fftIn.data(), true);
@@ -216,6 +231,30 @@ private:
         }
     }
 
+    // Broadband floor (Dec 7 fix — "knobs do nothing in the DAW"):
+    // the per-bin tracker alone leaves real-world noise almost untouched.
+    // Trained on loud material, many bins hold estimates far below the
+    // actual noise that appears in a gap (different spectrum), so those
+    // bins pass at gain ~1 and the total reduction on a real track
+    // measured only ~5 dB at Attenuation 100 and ~0.3 dB on loud
+    // sections — inaudible, exactly as Sonny reported from Pro Tools.
+    // The 20th percentile of a frame's bin magnitudes is noise-dominated
+    // in almost any real signal, so tracking its slow minimum (fall
+    // fairly fast, rise very slowly, audible frames only — the v1.0.1
+    // silent-frame gate still applies) yields a floor that follows the
+    // room rather than the voice, and the noise path never subtracts
+    // against less than this floor.
+    void updateBroadbandFloor (const std::array<float, numBins>& mag)
+    {
+        std::array<float, numBins> sorted = mag;
+        const int k = numBins / 5;
+        std::nth_element (sorted.begin(), sorted.begin() + k, sorted.end());
+        float p = sorted[(size_t) k];
+        if (broadbandFloor == 0.0f) { broadbandFloor = p; return; }
+        float rate = (p < broadbandFloor) ? 0.10f : 0.002f;
+        broadbandFloor += rate * (p - broadbandFloor);
+    }
+
     float bandWeight (int bin) const
     {
         float freq = (float) bin * (float) sampleRate / (float) fftSize;
@@ -246,7 +285,7 @@ private:
         const float overA = 3.5f;                                  // noise path over-subtraction
         const float floorA = std::pow (10.0f, -36.0f / 20.0f);     // noise path floor
         const float overB = 3.5f;                                  // room path over-subtraction
-        const float floorB = std::pow (10.0f, -30.0f / 20.0f);     // room path floor
+        const float floorB = std::pow (10.0f, -40.0f / 20.0f);     // room path floor (deepened from -30 dB, Dec 7 fix)
         const float ambExp = roomMode ? std::min (1.0f, ambience * 1.5f) : ambience;
 
         for (int b = 0; b < numBins; ++b)
@@ -255,32 +294,54 @@ private:
             float n = noiseEst[(size_t) b] * bias;
             float bw = bandWeight (b);
 
-            auto subGain = [m, n] (float over, float fl)
+            auto subGain = [m] (float over, float fl, float nn)
             {
                 if (m <= 1.0e-9f) return 1.0f;
-                float outPow = m * m - over * n * n;
+                float outPow = m * m - over * nn * nn;
                 return std::sqrt (std::max (outPow, fl * fl * m * m)) / m;
             };
 
             // Voice protection: in bins the voice clearly dominates
             // (high SNR), blend the gain back toward unity — subtraction
             // error there can only eat the voice, not reveal more of it.
-            auto protect = [m, n] (float g)
+            // Dec 7 fix: the blend was 0.75 across SNR 3..8, which on
+            // real material (most energy bins qualify) neutralised both
+            // paths almost completely — measured 0.29 dB of change on
+            // loud sections for Attenuation 0 -> 100. It is now 0.60
+            // across SNR 3..8, plus a hard rescue above SNR 16: only
+            // unmistakably voice-owned bins are
+            // rescued, and only partially.
+            auto protect = [m] (float g, float n)
             {
                 if (n <= 1.0e-9f) return g;
                 float snr = m / n;
                 float p = juce::jlimit (0.0f, 1.0f,
                                         (std::log (snr) - std::log (3.0f))
                                             / (std::log (8.0f) - std::log (3.0f)));
-                return g + (1.0f - g) * p * 0.75f;
+                float out = g + (1.0f - g) * p * 0.60f;
+                // Hard rescue for unmistakable voice harmonics (SNR > 16):
+                // a bin that far above the noise estimate is the voice
+                // itself, and eating it fails Duke's +-2 dB harmonic bar.
+                if (snr > 16.0f)
+                    out = out + (1.0f - out) * 0.6f;
+                return out;
             };
 
-            float gA = protect (subGain (overA, floorA));
+            // Noise path subtracts against the stronger of the per-bin
+            // estimate and the broadband floor (see updateBroadbandFloor).
+            // The floor term fades out as the bin's own SNR rises, so
+            // genuine voice harmonics keep the old, gentler behaviour
+            // (Duke's +-2 dB harmonic bar passed by only 0.05 dB before
+            // this fix; the unfaded floor term broke it by 0.06 dB).
+            float snrBin = (n > 1.0e-9f) ? m / n : 999.0f;
+            float wFloor = 1.0f / (1.0f + std::pow (snrBin / 4.0f, 2.0f));
+            float nA = std::max (n, wFloor * 0.85f * broadbandFloor * bias);
+            float gA = protect (subGain (overA, floorA, nA), nA);
             float g = std::pow (juce::jlimit (0.0f, 1.0f, gA), attenuation);
 
             if (bw > 0.0f && ambExp > 0.0f)
             {
-                float gB = protect (subGain (overB, floorB));
+                float gB = protect (subGain (overB, floorB, n), n);
                 float gBand = 1.0f - bw * (1.0f - juce::jlimit (0.0f, 1.0f, gB));
                 g *= std::pow (gBand, ambExp);
             }
@@ -326,6 +387,7 @@ private:
     std::array<juce::dsp::Complex<float>, fftSize> fftIn {};
     std::array<juce::dsp::Complex<float>, fftSize> fftOut {};
     std::array<float, numBins> noiseEst {};
+    float broadbandFloor = 0.0f;
     std::array<float, numBins> smoothGain {};
     std::array<float, numBins> lastMag {};
     std::array<float, numBins> lastGain {};
@@ -334,3 +396,4 @@ private:
     long frameCount = 0;
     int settleFrames = 0;   // settle frames gathered from AUDIBLE frames only
 };
+
