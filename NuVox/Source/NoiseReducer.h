@@ -1,15 +1,3 @@
-Chat — Chinana
-
-
-
-
-
-
-
-
-
-
-NoiseReducer.h — the fixed file
 #pragma once
 
 #include <juce_dsp/juce_dsp.h>
@@ -396,4 +384,3 @@ private:
     long frameCount = 0;
     int settleFrames = 0;   // settle frames gathered from AUDIBLE frames only
 };
-
