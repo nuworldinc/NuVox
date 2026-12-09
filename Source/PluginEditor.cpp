@@ -206,7 +206,7 @@ NuVoxEditor::NuVoxEditor(NuVoxProcessor& p): AudioProcessorEditor(&p), processor
     titleLabel.setFont(juce::Font(juce::FontOptions("Noto Serif Display",54.0f,juce::Font::plain)));
     titleLabel.setColour(juce::Label::textColourId,juce::Colour(0xfff0cd82)); titleLabel.setJustificationType(juce::Justification::centred); addAndMakeVisible(titleLabel);
     byLabel.setText("by Nu Legacy",juce::dontSendNotification); byLabel.setFont(13.0f); byLabel.setColour(juce::Label::textColourId,juce::Colour(0xffcfa14f)); byLabel.setJustificationType(juce::Justification::centred); addAndMakeVisible(byLabel);
-    versionLabel.setText(juce::String::fromUTF8("v1.1.0  \xe2\x80\xa2  LATENCY 1024/1072 samples @ 48 kHz"),juce::dontSendNotification); versionLabel.setColour(juce::Label::textColourId,kGold); versionLabel.setFont(11.0f); versionLabel.setJustificationType(juce::Justification::centredRight); addAndMakeVisible(versionLabel);
+    versionLabel.setText(juce::String::fromUTF8("v1.2.0  \xe2\x80\xa2  LATENCY 1024/1072 samples @ 48 kHz"),juce::dontSendNotification); versionLabel.setColour(juce::Label::textColourId,kGold); versionLabel.setFont(11.0f); versionLabel.setJustificationType(juce::Justification::centredRight); addAndMakeVisible(versionLabel);
     footerLabel.setText(juce::String::fromUTF8("SAMPLE RATE 48kHz  \xe2\x80\xa2  32-bit  \xe2\x80\xa2  STEREO"),juce::dontSendNotification); footerLabel.setColour(juce::Label::textColourId,kGold); footerLabel.setFont(11.0f); addAndMakeVisible(footerLabel);
     attKnob=makeKnob("attenuation","ATTENUATION"); ambKnob=makeKnob("ambience","AMBIENCE");
     // Pass 2: photo-style value pills carry proper values + units
@@ -256,6 +256,16 @@ NuVoxEditor::NuVoxEditor(NuVoxProcessor& p): AudioProcessorEditor(&p), processor
     gateModeBox.setColour(juce::ComboBox::backgroundColourId,kBoxBg); gateModeBox.setColour(juce::ComboBox::textColourId,kGoldHi); gateModeBox.setColour(juce::ComboBox::outlineColourId,kGoldDim); gateModeBox.setColour(juce::ComboBox::arrowColourId,kGold);
     addAndMakeVisible(gateModeBox); gateModeAtt.reset(new juce::AudioProcessorValueTreeState::ComboBoxAttachment(processor.parameters,"gateMode",gateModeBox));
     gateModeBox.setVisible(false); // v2: GATE / EXPANDER pills are the visible control
+    // v1.2 FLAVOR selector pills (Victor): the two visible ComboBoxes of
+    // this build, styled with the same combo treatment as humBox above.
+    // Menu items are exactly the approved names -- descriptive only, no
+    // third-party brand names anywhere.
+    compFlavorBox.addItemList(juce::StringArray{"Studio Tube","Optical Smooth","Fast Punch","Gentle Level"},1); compFlavorBox.setLookAndFeel(&nuVoxLnf);
+    compFlavorBox.setColour(juce::ComboBox::backgroundColourId,kBoxBg); compFlavorBox.setColour(juce::ComboBox::textColourId,kGoldHi); compFlavorBox.setColour(juce::ComboBox::outlineColourId,kGoldDim); compFlavorBox.setColour(juce::ComboBox::arrowColourId,kGold);
+    addAndMakeVisible(compFlavorBox); compFlavorAtt.reset(new juce::AudioProcessorValueTreeState::ComboBoxAttachment(processor.parameters,"flavorComp",compFlavorBox));
+    eqFlavorBox.addItemList(juce::StringArray{"Clean","Vintage Shelf","Proportional-Q","Wide Musical"},1); eqFlavorBox.setLookAndFeel(&nuVoxLnf);
+    eqFlavorBox.setColour(juce::ComboBox::backgroundColourId,kBoxBg); eqFlavorBox.setColour(juce::ComboBox::textColourId,kGoldHi); eqFlavorBox.setColour(juce::ComboBox::outlineColourId,kGoldDim); eqFlavorBox.setColour(juce::ComboBox::arrowColourId,kGold);
+    addAndMakeVisible(eqFlavorBox); eqFlavorAtt.reset(new juce::AudioProcessorValueTreeState::ComboBoxAttachment(processor.parameters,"flavorEQ",eqFlavorBox));
     // HUM segmented pills: labels Off / Auto / 50Hz / 60Hz -> humMode choice
     // indices 0=Off, 1=Auto, 2="60", 3="50" (parameter's own choice order)
     const char* humNames[4] = {"Off","Auto","50Hz","60Hz"};
@@ -393,6 +403,10 @@ void NuVoxEditor::resized(){
         for(int i=0;i<5;++i) placeKnob (ck[i], 662 + i*59, 160, 55, 100, 14);
     }
     warnComp.setBounds(664, 300, 276, 28);
+    // v1.2: compressor FLAVOR pill at the foot of the Compressor section,
+    // under the knob row, clear of the GR/ACTIVITY meters (x>=956) --
+    // exactly the approved placement mockup.
+    compFlavorBox.setBounds(662, 296, 290, 30);
     grMeterRect  = juce::Rectangle<int> (956, 190, 34, 148);
     actMeterRect = juce::Rectangle<int> (1024, 190, 12, 148);
 
@@ -404,6 +418,9 @@ void NuVoxEditor::resized(){
         auto& band = eqUI[(size_t)i];
         placeKnob (band.gain, cellX+30, 562, 88, 110, 16);
     }
+    // v1.2: EQ FLAVOR pill centred at the foot of the EQ section, under
+    // the five band knobs -- exactly the approved placement mockup.
+    eqFlavorBox.setBounds(470, 704, 320, 32);
 
     // ---- RIGHT: output (x 1072..1224) ---------------------------------------
     placeKnob (outKnob, 1093, 158, 110, 132);
