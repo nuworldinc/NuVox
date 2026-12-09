@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(NuVox VERSION 1.0.1 LANGUAGES C CXX)
+project(NuVox VERSION 1.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -35,8 +35,8 @@ endif()
 
 juce_add_plugin(NuVox
     ${NUVOX_VST3_MANIFEST_ARG}
-    VERSION 1.0.1
-    COMPANY_NAME "NuWorld Inc"
+    VERSION 1.1.0
+    COMPANY_NAME "Nu Legacy"
     COMPANY_WEBSITE ""
     PLUGIN_MANUFACTURER_CODE NuWo
     PLUGIN_CODE NuVx
@@ -53,6 +53,12 @@ juce_add_plugin(NuVox
     AAX_CATEGORY "AAX_ePlugInCategory_Dynamics")
 
 juce_generate_juce_header(NuVox)
+
+# v1.1.0 face-match v2: rendered image assets for the editor face
+juce_add_binary_data(NuVoxAssets SOURCES
+    Source/Assets/background.png
+    Source/Assets/knob.png
+    Source/Assets/knob_large.png)
 
 target_sources(NuVox PRIVATE
     Source/PluginProcessor.cpp
@@ -81,6 +87,7 @@ target_compile_definitions(NuVox PUBLIC
     JUCE_DISPLAY_SPLASH_SCREEN=0)
 
 target_link_libraries(NuVox PRIVATE
+    NuVoxAssets
     juce::juce_audio_utils
     juce::juce_dsp
     juce::juce_recommended_config_flags
@@ -127,3 +134,103 @@ target_link_libraries(NuVoxRender PRIVATE
     juce::juce_audio_formats
     juce::juce_dsp
     juce::juce_recommended_config_flags)
+
+# v1.1.0 RE-SPEC round harness (Victor Phase 2): module benches + processor renderer + state test
+juce_add_console_app(NuVoxReSpecTest PRODUCT_NAME "NuVoxReSpecTest")
+juce_generate_juce_header(NuVoxReSpecTest)
+target_sources(NuVoxReSpecTest PRIVATE Tests/ReSpecTest.cpp)
+target_include_directories(NuVoxReSpecTest PRIVATE Source)
+target_compile_definitions(NuVoxReSpecTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(NuVoxReSpecTest PRIVATE juce::juce_core juce::juce_audio_basics juce::juce_audio_formats juce::juce_dsp juce::juce_recommended_config_flags)
+
+juce_add_console_app(NuVoxReSpecRender PRODUCT_NAME "NuVoxReSpecRender")
+juce_generate_juce_header(NuVoxReSpecRender)
+target_sources(NuVoxReSpecRender PRIVATE Tests/ReSpecRender.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+target_include_directories(NuVoxReSpecRender PRIVATE Source)
+target_compile_definitions(NuVoxReSpecRender PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="NuVox")
+target_link_libraries(NuVoxReSpecRender PRIVATE NuVoxAssets juce::juce_core juce::juce_audio_basics juce::juce_audio_formats juce::juce_audio_processors juce::juce_dsp juce::juce_gui_basics juce::juce_recommended_config_flags)
+
+juce_add_console_app(NuVoxReSpecState PRODUCT_NAME "NuVoxReSpecState")
+juce_generate_juce_header(NuVoxReSpecState)
+target_sources(NuVoxReSpecState PRIVATE Tests/ReSpecState.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+target_include_directories(NuVoxReSpecState PRIVATE Source)
+target_compile_definitions(NuVoxReSpecState PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="NuVox")
+target_link_libraries(NuVoxReSpecState PRIVATE NuVoxAssets juce::juce_core juce::juce_audio_basics juce::juce_audio_formats juce::juce_audio_processors juce::juce_dsp juce::juce_gui_basics juce::juce_recommended_config_flags)
+
+# v1.1.0 FIX ROUND 2 harness (Victor): compressor silence-state trace + NR instrumentation
+juce_add_console_app(NuVoxFix2Test PRODUCT_NAME "NuVoxFix2Test")
+juce_generate_juce_header(NuVoxFix2Test)
+target_sources(NuVoxFix2Test PRIVATE Tests/Fix2Test.cpp)
+target_include_directories(NuVoxFix2Test PRIVATE Source)
+target_compile_definitions(NuVoxFix2Test PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(NuVoxFix2Test PRIVATE juce::juce_core juce::juce_audio_basics juce::juce_audio_formats juce::juce_dsp juce::juce_recommended_config_flags)
+
+# v1.1.0 FIX ROUND 3 harness (Victor): pause-state / tonality instrumentation
+juce_add_console_app(NuVoxFix3Test PRODUCT_NAME "NuVoxFix3Test")
+juce_generate_juce_header(NuVoxFix3Test)
+target_sources(NuVoxFix3Test PRIVATE Tests/Fix3Test.cpp)
+target_include_directories(NuVoxFix3Test PRIVATE Source)
+target_compile_definitions(NuVoxFix3Test PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(NuVoxFix3Test PRIVATE juce::juce_core juce::juce_audio_basics juce::juce_audio_formats juce::juce_dsp juce::juce_recommended_config_flags)
+
+# v1.1.0 face-match screenshot harness (Victor): renders the real editor to PNG
+juce_add_console_app(NuVoxFaceShot PRODUCT_NAME "NuVoxFaceShot")
+juce_generate_juce_header(NuVoxFaceShot)
+target_sources(NuVoxFaceShot PRIVATE Tests/FaceShot.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+target_include_directories(NuVoxFaceShot PRIVATE Source)
+target_compile_definitions(NuVoxFaceShot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="NuVox" JUCE_MODAL_LOOPS_PERMITTED=1)
+target_link_libraries(NuVoxFaceShot PRIVATE NuVoxAssets juce::juce_core juce::juce_audio_basics juce::juce_audio_formats juce::juce_audio_processors juce::juce_dsp juce::juce_gui_basics juce::juce_recommended_config_flags)
+
+# v1.1.0 upgrade harness (Duke spec §10: hum/hiss/gate/comp/EQ)
+juce_add_console_app(NuVoxUpgradeTest PRODUCT_NAME "NuVoxUpgradeTest")
+juce_generate_juce_header(NuVoxUpgradeTest)
+target_sources(NuVoxUpgradeTest PRIVATE Tests/UpgradeTest.cpp)
+target_include_directories(NuVoxUpgradeTest PRIVATE Source)
+target_compile_definitions(NuVoxUpgradeTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(NuVoxUpgradeTest PRIVATE juce::juce_core juce::juce_audio_basics juce::juce_dsp juce::juce_recommended_config_flags)
+
+# Live Analyzer (Dec 8): Duke's verification harness for the spectrum
+# engine + NR curve snapshot. Console app, not part of the plug-in.
+juce_add_console_app(NuVoxAnalyzerTest PRODUCT_NAME "NuVoxAnalyzerTest")
+juce_generate_juce_header(NuVoxAnalyzerTest)
+target_sources(NuVoxAnalyzerTest PRIVATE Tests/AnalyzerTest.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+target_include_directories(NuVoxAnalyzerTest PRIVATE Source)
+target_compile_definitions(NuVoxAnalyzerTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="NuVox" JUCE_MODAL_LOOPS_PERMITTED=1)
+target_link_libraries(NuVoxAnalyzerTest PRIVATE NuVoxAssets juce::juce_core juce::juce_audio_basics juce::juce_audio_formats juce::juce_audio_processors juce::juce_dsp juce::juce_gui_basics juce::juce_recommended_config_flags)
+
+# Live Analyzer (Dec 8): face proof with a live signal running.
+juce_add_console_app(NuVoxLiveFaceShot PRODUCT_NAME "NuVoxLiveFaceShot")
+juce_generate_juce_header(NuVoxLiveFaceShot)
+target_sources(NuVoxLiveFaceShot PRIVATE Tests/LiveFaceShot.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+target_include_directories(NuVoxLiveFaceShot PRIVATE Source)
+target_compile_definitions(NuVoxLiveFaceShot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="NuVox" JUCE_MODAL_LOOPS_PERMITTED=1)
+target_link_libraries(NuVoxLiveFaceShot PRIVATE NuVoxAssets juce::juce_core juce::juce_audio_basics juce::juce_audio_formats juce::juce_audio_processors juce::juce_dsp juce::juce_gui_basics juce::juce_recommended_config_flags)
+
+# v1.1.0 SECTION BYPASS harness (Victor): bypass param/state/latency checks
+juce_add_console_app(NuVoxBypassTest PRODUCT_NAME "NuVoxBypassTest")
+juce_generate_juce_header(NuVoxBypassTest)
+target_sources(NuVoxBypassTest PRIVATE Tests/BypassTest.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+target_include_directories(NuVoxBypassTest PRIVATE Source)
+target_compile_definitions(NuVoxBypassTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="NuVox" JUCE_MODAL_LOOPS_PERMITTED=1)
+target_link_libraries(NuVoxBypassTest PRIVATE NuVoxAssets juce::juce_core juce::juce_audio_basics juce::juce_audio_formats juce::juce_audio_processors juce::juce_dsp juce::juce_gui_basics juce::juce_recommended_config_flags)
+
+# ---------------------------------------------------------------------------
+# v1.1.0 Task 2 (Victor): standalone-only OUTPUT (virtual output) selector.
+# Source/StandaloneMain.cpp is compiled ONLY into the Standalone target and
+# provides a custom JUCEApplication (JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP,
+# JUCE's sanctioned standalone customisation point) whose window adds an
+# OUTPUT button for choosing the ASIO output channel pair (e.g. Apollo
+# Virtual 1/2). The define is PRIVATE to the Standalone target; the shared
+# plugin code and the VST3/AU targets never see it.
+if(TARGET NuVox_Standalone)
+    target_sources(NuVox_Standalone PRIVATE Source/StandaloneMain.cpp)
+    target_compile_definitions(NuVox_Standalone PRIVATE JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
+endif()
+
+# Standalone-opening reproduction harness (Dec 9 standalone fix round)
+juce_add_console_app(NuVoxStandaloneShot PRODUCT_NAME "NuVoxStandaloneShot")
+juce_generate_juce_header(NuVoxStandaloneShot)
+target_sources(NuVoxStandaloneShot PRIVATE Tests/StandaloneShot.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+target_include_directories(NuVoxStandaloneShot PRIVATE Source)
+target_compile_definitions(NuVoxStandaloneShot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="NuVox" JUCE_MODAL_LOOPS_PERMITTED=1)
+target_link_libraries(NuVoxStandaloneShot PRIVATE NuVoxAssets juce::juce_core juce::juce_audio_basics juce::juce_audio_formats juce::juce_audio_processors juce::juce_dsp juce::juce_gui_basics juce::juce_recommended_config_flags)

@@ -3,6 +3,12 @@
 
 ## Changelog
 
+**v1.1.0 — the full vocal chain (by Nu Legacy).** Chain order: Hum removal (Off/Auto/60/50) -> Noise Reduction (stronger on hiss, voice protected) -> Gate/Expander (defaults off; Expander is the gentle default mode — if it clips word endings, LOWER the threshold first) -> Compressor (tube/vari-mu character: it leans in gradually around the threshold — that's the tube way; the warmth is built in and grows with the compression, there is no warmth knob; Threshold -18 dB, Ratio 3:1, Attack 10 ms, Release 100 ms, Makeup 0 default, +3 dB suggested by ear) -> 5-band EQ (Low/Low Mid/Mid/High Mid/High, cut/boost +-15 dB; cuts are always safe for noise — reach for a low-mid cut for mud before a presence boost) -> Output Gain (-24..+24 dB) -> Limiter -> meter. The stereo output meter reads POST-LIMITER: what it shows is what leaves the plugin.
+Limiter: ON by default, Ceiling -1.0 dBTP (true-peak, 4x-oversampled detector, 1.0 ms lookahead). "With the limiter on, turning Output up doesn't make the vocal louder past the ceiling — it just pushes harder into the limiter. If the LIM light is on a lot, the vocal is being held down: turn Output (or the EQ boost) down until the light only flickers on the loudest peaks."
+Latency, honestly: 1024 samples ~ 21 ms (limiter off) / 1072 samples ~ 22 ms (limiter on) @ 48 kHz. The compressor adds no latency of its own; the limiter's lookahead is the +48 samples.
+Makeup warning: makeup gain raises the leftover noise too — if the hiss comes back, raise Attenuation before Makeup. EQ top warning: boosting the top brings leftover hiss back up — raise Attenuation if it fizzes.
+Formats unchanged: VST3 + standalone, used in Pro Tools 12 via PatchWork (no AAX). Manufacturer: Nu Legacy.
+
 **v1.0.1 (Dec 6, 2026) — startup learning fix.** v1.0.0 did nothing on any
 track that starts with silence or a fade-in: the noise tracker's opening
 "settle" frames filled with the silent head, its noise estimates locked at
@@ -26,7 +32,7 @@ Built by the NuWorld Inc. team: **Duke** (Sound) researched and specced it,
 UAD C-Suite C-Vox from the video you sent — *not* a copy of it. The C-Vox runs
 CEDAR's proprietary algorithm on UAD hardware; NuVox is our own DSP, built in
 that spirit: real-time vocal noise & ambience reduction, simple controls, no
-fingerprint step. Noise reduction only — no other effects, by your direction.
+fingerprint step. v1.0 was noise reduction only; v1.1.0 (above) grows it into the full chain at Sonny's direction.
 
 ---
 
