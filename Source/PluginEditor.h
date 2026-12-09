@@ -55,6 +55,60 @@ struct ModeToggle : public juce::Component
     void mouseUp (const juce::MouseEvent&) override { room = ! room; if (onChange) onChange (room); repaint(); }
 };
 
+//==============================================================================
+// v1.2 FLAVOR selector pill (Victor): a ComboBox with the face's existing
+// combo treatment (NuVoxLookAndFeel::drawComboBox) whose CLOSED text is
+// painted in the approved placement-mockup style --
+//   "FLAVOR  <Name>  [DEFAULT]"  with the arrow at the right.
+// The decoration is PAINT-ONLY: the box's label text is never touched, so
+// getSelectedItemIndex()/the ComboBoxAttachment keep working exactly as
+// stock (JUCE returns -1 from getSelectedItemIndex if the label text does
+// not equal the item text -- decorating via setText() would break the
+// attachment). Menu items are the plain flavor names, exactly as approved.
+struct FlavorComboBox : public juce::ComboBox
+{
+    FlavorComboBox()
+    {
+        // The stock ComboBox renders its selection through an internal
+        // Label child, which would double-draw under this custom paint.
+        // Hide the label component (its TEXT is untouched -- the
+        // attachment and getSelectedItemIndex() read the text, not the
+        // visibility).
+        hideInternalLabel();
+    }
+    void hideInternalLabel()
+    {
+        for (auto* child : getChildren())
+            if (dynamic_cast<juce::Label*> (child) != nullptr)
+                child->setVisible (false);
+    }
+    void paint (juce::Graphics& g) override
+    {
+        hideInternalLabel();
+        auto bounds = getLocalBounds();
+        getLookAndFeel().drawComboBox (g, bounds.getWidth(), bounds.getHeight(), false,
+                                       bounds.getWidth() - 24, 0, 24, bounds.getHeight(), *this);
+        const int idx = getSelectedItemIndex();
+        const juce::String name = idx >= 0 ? getItemText (idx) : juce::String();
+        g.setColour (juce::Colour (0xff9a7a30));
+        g.setFont (juce::Font (juce::FontOptions (10.0f, juce::Font::bold)));
+        g.drawText ("FLAVOR", 14, 0, 52, bounds.getHeight(), juce::Justification::centredLeft);
+        g.setColour (juce::Colour (0xfff6d786));
+        g.setFont (juce::Font (juce::FontOptions (13.5f, juce::Font::bold)));
+        g.drawText (name, 66, 0, juce::jmax (0, bounds.getWidth() - 66 - 96), bounds.getHeight(), juce::Justification::centredLeft);
+        if (idx == 0)
+        {
+            auto tag = juce::Rectangle<float> ((float) bounds.getWidth() - 24.0f - 64.0f,
+                                               (float) bounds.getHeight() * 0.5f - 8.0f, 58.0f, 16.0f);
+            g.setColour (juce::Colour (0xff9a7a30));
+            g.drawRoundedRectangle (tag, 8.0f, 1.0f);
+            g.setColour (juce::Colour (0xffe3bc66));
+            g.setFont (juce::Font (juce::FontOptions (8.5f, juce::Font::bold)));
+            g.drawText ("DEFAULT", tag.toNearestInt(), juce::Justification::centred);
+        }
+    }
+};
+
 class NuVoxEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -98,6 +152,10 @@ private:
     std::array<juce::TextButton,4> humPills;
     juce::TextButton gatePill{"Gate"}, expPill{"Expander"};
     juce::ComboBox humBox, gateModeBox;
+    // v1.2 flavor selector pills (visible controls; same ComboBox +
+    // attachment pattern as humBox/gateModeBox above)
+    FlavorComboBox compFlavorBox, eqFlavorBox;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> compFlavorAtt, eqFlavorAtt;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAtt, gateOnAtt, compOnAtt, eqOnAtt;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> humAtt, gateModeAtt;
     juce::Rectangle<int> eqRect;
