@@ -76,6 +76,14 @@ public:
     std::atomic<float>* bypassNRParam=nullptr; std::atomic<float>* bypassGateParam=nullptr;
     std::atomic<float>* bypassCompParam=nullptr; std::atomic<float>* bypassEQParam=nullptr;
     std::atomic<float>* bypassOutParam=nullptr;
+    // v1.2 FLAVOR SELECTORS (Victor): one APVTS AudioParameterChoice per
+    // section in this build -- flavorComp and flavorEQ only (Marcus's v1.2
+    // call: NO selectors on NR/Gate/Limiter). APPEND-ONLY: the choice
+    // indexes are stored by hosts as numbers; flavors may be appended in
+    // future versions but never reordered or removed. Default 0 in both =
+    // the verified current behaviour (Studio Tube / Clean), which is what
+    // keeps old sessions and the all-default render bit-identical.
+    std::atomic<float>* flavorCompParam=nullptr; std::atomic<float>* flavorEQParam=nullptr;
     std::atomic<float> limiterGR {0.0f}, limiterPeakGR {0.0f};
     float getLimiterGRDb() const { return limiterGR.load(); }
     float getLimiterPeakGRDb() const { return limiterPeakGR.load(); }
@@ -173,6 +181,52 @@ private:
     // both channels advance in lockstep on the same parameter).
     std::array<BypassFade, 2> fadeNR, fadeGate, fadeComp, fadeEQ;
     BypassFade fadeOut; // single (the gain stage is stereo in one loop)
+    //==========================================================================
+    // v1.2 COMP FLAVOR fade (Victor): BypassFade generalised from wet/dry
+    // to old->new (feasibility SS3). 20 ms raised-cosine (960 samples --
+    // GR trajectories differ more than a bypass toggle, so the blend is
+    // longer than the house 10 ms; Duke's starting point in the
+    // feasibility doc). w is the weight of the NEW flavor; during the fade
+    // the compressor dual-renders (Compressor::processSampleFade) with its
+    // shared detector running once. At settle the weight pins to exactly
+    // 1 and the settled path is the single-model code path again. A fade
+    // re-targets from its current weight rather than restarting (reverse
+    // if the user flips back, snap-complete + fresh fade for a third
+    // flavor) -- automation spam cannot restart it from zero.
+    // The EQ flavor fade lives inside FiveBandEQ (parallel banks, 10 ms).
+    struct FlavorFade
+    {
+        static constexpr int kFadeSamples = 960; // 20 ms @ 48 kHz
+        int from = 0, to = 0;
+        float wFrom = 1.0f, wTo = 1.0f, cur = 1.0f; // weight of 'to'
+        int pos = kFadeSamples; // >= len means settled
+        void init (int f) { from = to = f; wFrom = wTo = cur = 1.0f; pos = kFadeSamples; }
+        void start (int f, int t) { from = f; to = t; wFrom = 0.0f; wTo = 1.0f; cur = 0.0f; pos = 0; }
+        void reverse()
+        {
+            const int nf = to; to = from; from = nf;
+            wFrom = 1.0f - cur; wTo = 1.0f; cur = wFrom; pos = 0;
+        }
+        void snapTo (int t) { from = to; to = t; wFrom = 0.0f; wTo = 1.0f; cur = 0.0f; pos = 0; }
+        float next()
+        {
+            if (pos < kFadeSamples)
+            {
+                ++pos;
+                if (pos >= kFadeSamples) { cur = wTo; }
+                else {
+                    const float t = (float) pos / (float) kFadeSamples;
+                    const float h = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::pi * t);
+                    cur = wFrom + (wTo - wFrom) * h;
+                }
+            }
+            return cur;
+        }
+        bool active() const { return pos < kFadeSamples; }
+    };
+    std::array<FlavorFade, 2> fadeFlavorComp;
+    std::array<int, 2> compFlavorRendered { 0, 0 }; // flavor actually rendering per channel
+    int compFlavorTarget = 0;
     // NR bypass dry path: the dry signal must be delayed by the reducer's
     // own latency so engaging B-NR never time-slips the audio (Duke §2.1)
     // and reported latency never changes (Duke §2.3). Ring size is set in
