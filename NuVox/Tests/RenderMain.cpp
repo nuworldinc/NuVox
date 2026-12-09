@@ -28,6 +28,7 @@ int main (int argc, char* argv[])
     float att = juce::jlimit (0.0f, 1.0f, (float) std::atof (argv[3]) / 100.0f);
     float amb = juce::jlimit (0.0f, 1.0f, (float) std::atof (argv[4]) / 100.0f);
     bool room = juce::String (argv[5]).equalsIgnoreCase ("Room");
+    int humMode = 0; if (argc>=7) { auto h=juce::String(argv[6]); humMode = h.equalsIgnoreCase("Auto")?1:(h.equalsIgnoreCase("60")?2:(h.equalsIgnoreCase("50")?3:0)); }
 
     juce::AudioFormatManager fm;
     fm.registerBasicFormats();
@@ -47,6 +48,7 @@ int main (int argc, char* argv[])
     for (auto& c : chans)
     {
         c.prepare (sr);
+        c.setHumMode (humMode);
         c.setParameters (att, amb, room);
     }
 
