@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(NuVox VERSION 1.1.0 LANGUAGES C CXX)
+project(NuVox VERSION 1.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -35,7 +35,7 @@ endif()
 
 juce_add_plugin(NuVox
     ${NUVOX_VST3_MANIFEST_ARG}
-    VERSION 1.1.0
+    VERSION 1.2.0
     COMPANY_NAME "Nu Legacy"
     COMPANY_WEBSITE ""
     PLUGIN_MANUFACTURER_CODE NuWo
@@ -213,6 +213,14 @@ target_sources(NuVoxBypassTest PRIVATE Tests/BypassTest.cpp Source/PluginProcess
 target_include_directories(NuVoxBypassTest PRIVATE Source)
 target_compile_definitions(NuVoxBypassTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="NuVox" JUCE_MODAL_LOOPS_PERMITTED=1)
 target_link_libraries(NuVoxBypassTest PRIVATE NuVoxAssets juce::juce_core juce::juce_audio_basics juce::juce_audio_formats juce::juce_audio_processors juce::juce_dsp juce::juce_gui_basics juce::juce_recommended_config_flags)
+
+# v1.2 FLAVOR SELECTOR harness (Victor): flavor params/state/latency + DSP behaviour benches
+juce_add_console_app(NuVoxFlavorTest PRODUCT_NAME "NuVoxFlavorTest")
+juce_generate_juce_header(NuVoxFlavorTest)
+target_sources(NuVoxFlavorTest PRIVATE Tests/FlavorTest.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+target_include_directories(NuVoxFlavorTest PRIVATE Source)
+target_compile_definitions(NuVoxFlavorTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="NuVox" JUCE_MODAL_LOOPS_PERMITTED=1)
+target_link_libraries(NuVoxFlavorTest PRIVATE NuVoxAssets juce::juce_core juce::juce_audio_basics juce::juce_audio_formats juce::juce_audio_processors juce::juce_dsp juce::juce_gui_basics juce::juce_recommended_config_flags)
 
 # ---------------------------------------------------------------------------
 # v1.1.0 Task 2 (Victor): standalone-only OUTPUT (virtual output) selector.
