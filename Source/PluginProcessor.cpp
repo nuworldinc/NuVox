@@ -18,6 +18,7 @@ NuVoxProcessor::NuVoxProcessor()
     eqOnParam=parameters.getRawParameterValue("eqOn"); outputGainParam=parameters.getRawParameterValue("outputGain");
     limiterOnParam=parameters.getRawParameterValue("limiterOn"); limiterCeilingParam=parameters.getRawParameterValue("limiterCeiling");
     bypassNRParam=parameters.getRawParameterValue("bypassNR"); bypassGateParam=parameters.getRawParameterValue("bypassGate"); bypassCompParam=parameters.getRawParameterValue("bypassComp"); bypassEQParam=parameters.getRawParameterValue("bypassEQ"); bypassOutParam=parameters.getRawParameterValue("bypassOut");
+    flavorCompParam=parameters.getRawParameterValue("flavorComp"); flavorEQParam=parameters.getRawParameterValue("flavorEQ");
     for(int i=0;i<5;++i){ auto s=juce::String(i+1); eqFreqParam[(size_t)i]=parameters.getRawParameterValue("eqBand"+s+"Freq"); eqGainParam[(size_t)i]=parameters.getRawParameterValue("eqBand"+s+"Gain"); eqOnBandParam[(size_t)i]=parameters.getRawParameterValue("eqBand"+s+"On"); if(i>=1&&i<=3) eqQParam[(size_t)(i-1)]=parameters.getRawParameterValue("eqBand"+s+"Q"); }
 }
 
@@ -90,6 +91,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout NuVoxProcessor::createParame
     params.push_back (std::make_unique<AudioParameterBool> (ParameterID{"bypassComp",1},"Bypass Comp", false));
     params.push_back (std::make_unique<AudioParameterBool> (ParameterID{"bypassEQ",1},"Bypass EQ", false));
     params.push_back (std::make_unique<AudioParameterBool> (ParameterID{"bypassOut",1},"Bypass Output Gain", false));
+    // v1.2 FLAVOR SELECTORS (Victor): appended at the END of the layout
+    // (append-only rule -- see PluginProcessor.h). Default index 0 in both
+    // = the verified current behaviour, so a state blob saved by any
+    // earlier build (which has no flavor entries) loads at defaults and
+    // sounds exactly as before.
+    params.push_back (std::make_unique<AudioParameterChoice> (ParameterID{"flavorComp",1},"Comp Flavor", StringArray{"Studio Tube","Optical Smooth","Fast Punch","Gentle Level"}, 0));
+    params.push_back (std::make_unique<AudioParameterChoice> (ParameterID{"flavorEQ",1},"EQ Flavor", StringArray{"Clean","Vintage Shelf","Proportional-Q","Wide Musical"}, 0));
     return { params.begin(), params.end() };
 }
 
@@ -118,6 +126,20 @@ void NuVoxProcessor::prepareToPlay (double sampleRate, int /*samplesPerBlock*/)
             nrDryPos[(size_t)ch] = 0;
         }
         fadeOut.init (loadb(bypassOutParam));
+    }
+    // v1.2 FLAVOR SELECTORS: settle both sections on the recalled flavor
+    // instantly (no fade at prepare; shadow states start tracking from the
+    // first processed sample, exactly like a fresh session).
+    {
+        const int fc = flavorCompParam? (int) std::round (flavorCompParam->load()) : 0;
+        const int fe = flavorEQParam? (int) std::round (flavorEQParam->load()) : 0;
+        compFlavorTarget = fc;
+        for (int ch=0; ch<2; ++ch) {
+            comps[(size_t)ch].setFlavor (fc);
+            fadeFlavorComp[(size_t)ch].init (fc);
+            compFlavorRendered[(size_t)ch] = fc;
+            eqs[(size_t)ch].setFlavorImmediate (fe);
+        }
     }
     lastLimiterOn = (limiterOnParam==nullptr) || limiterOnParam->load()>0.5f;
     setLatencySamples (reducers[0].getLatencySamples() + (lastLimiterOn? limiter.getLatencySamples():0));
@@ -160,6 +182,14 @@ void NuVoxProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     const bool bComp = loadf(bypassCompParam,0)>0.5f;
     const bool bEQ   = loadf(bypassEQParam,0)>0.5f;
     const bool bOut  = loadf(bypassOutParam,0)>0.5f;
+    // v1.2 FLAVOR targets (Victor): read once per block. A comp flavor
+    // change starts / re-targets each channel's FlavorFade in the channel
+    // loop below; an EQ flavor change is handed to FiveBandEQ, whose
+    // internal parallel-bank fade advances per sample.
+    const int fComp = (int) std::round (loadf(flavorCompParam,0.0f));
+    const int fEQ   = (int) std::round (loadf(flavorEQParam,0.0f));
+    const bool compFlavorChanged = (fComp != compFlavorTarget);
+    if (compFlavorChanged) compFlavorTarget = fComp;
     // per-channel chain params
     bool gOn=loadf(gateOnParam,0)>0.5f; int gMode=(int)std::round(loadf(gateModeParam,0));
     bool cOn=loadf(compOnParam,0)>0.5f;
@@ -172,8 +202,8 @@ void NuVoxProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     {
         auto& red=reducers[(size_t)ch]; red.setHumMode(humMode); red.setParameters(att,amb,room);
         auto& gt=gates[(size_t)ch]; gt.setParameters(gOn,gMode,loadf(gateThresholdParam,-45),loadf(gateDepthGateParam,20),loadf(gateDepthExpParam,2),loadf(gateAttackParam,0.1f),loadf(gateHoldParam,200),loadf(gateReleaseParam,150));
-        auto& cp=comps[(size_t)ch]; cp.setParameters(cOn,loadf(compThresholdParam,-18),loadf(compRatioParam,3),loadf(compAttackParam,10),loadf(compReleaseParam,100),loadf(compMakeupParam,0));
-        auto& eq=eqs[(size_t)ch]; eq.setOn(eOn);
+        auto& cp=comps[(size_t)ch]; cp.setParameters(cOn,loadf(compThresholdParam,-18),loadf(compRatioParam,3),loadf(compAttackParam,10),loadf(compReleaseParam,100),loadf(compMakeupParam,0)); cp.setFlavor(fComp);
+        auto& eq=eqs[(size_t)ch]; eq.setOn(eOn); eq.setFlavor(fEQ);
         for(int i=0;i<5;++i){ float q=1.0f; if(i>=1&&i<=3) q=loadf(eqQParam[(size_t)(i-1)],1.0f); eq.setBand(i, loadf(eqOnBandParam[(size_t)i],1)>0.5f, loadf(eqFreqParam[(size_t)i],1000), loadf(eqGainParam[(size_t)i],0), q); }
         float* data=buffer.getWritePointer(ch); int n=buffer.getNumSamples();
         // ---- 1) NR + Hum, with per-section bypass (v1.1.0) ----------------
@@ -227,13 +257,29 @@ void NuVoxProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         // settled dry skips the (identity) mix arithmetic entirely.
         auto& fG=fadeGate[(size_t)ch]; auto& fC=fadeComp[(size_t)ch]; auto& fE=fadeEQ[(size_t)ch];
         fG.setTarget(bGate); fC.setTarget(bComp); fE.setTarget(bEQ);
+        // v1.2 comp flavor fade management: start / reverse / snap on a
+        // target change (see FlavorFade). The fade advances per sample in
+        // compCall below, in BOTH bypass branches, so the incoming flavor
+        // keeps tracking even while the section is bypassed (a flavor
+        // change made while bypassed is fully settled when the section
+        // re-engages -- feasibility SS2.2).
+        auto& fF=fadeFlavorComp[(size_t)ch];
+        if (compFlavorChanged) {
+            if (fF.active() && fComp == fF.from) fF.reverse();
+            else if (fF.active()) fF.snapTo (fComp);
+            else fF.start (compFlavorRendered[(size_t)ch], fComp);
+        }
+        auto compCall=[&](float s)->float{
+            if (fF.active()){ float w=fF.next(); float r=cp.processSampleFade(s, fF.from, fF.to, w); if(!fF.active()) compFlavorRendered[(size_t)ch]=fF.to; return r; }
+            return cp.processSample(s);
+        };
         const bool gSettled=fG.isWet()||fG.isDry(), cSettled=fC.isWet()||fC.isDry(), eSettled=fE.isWet()||fE.isDry();
         if (gSettled && cSettled && eSettled)
         {
             const bool gw=fG.isWet(), cw=fC.isWet(), ew=fE.isWet();
             for(int i=0;i<n;++i){ float s=data[i];
                 if(gw) s=gt.processSample(s); else (void)gt.processSample(s);
-                if(cw) s=cp.processSample(s); else (void)cp.processSample(s);
+                if(cw) s=compCall(s); else (void)compCall(s);
                 if(ew) s=eq.processSample(s); else (void)eq.processSample(s);
                 data[i]=s; }
         }
@@ -241,7 +287,7 @@ void NuVoxProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         {
             for(int i=0;i<n;++i){ float s=data[i];
                 { float dry=s; float wet=gt.processSample(s); float w=fG.next(); s = fG.isDry()? dry : (fG.isWet()? wet : dry*(1.0f-w)+wet*w); }
-                { float dry=s; float wet=cp.processSample(s); float w=fC.next(); s = fC.isWet()? wet : (fC.isDry()? dry : dry*(1.0f-w)+wet*w); }
+                { float dry=s; float wet=compCall(s); float w=fC.next(); s = fC.isWet()? wet : (fC.isDry()? dry : dry*(1.0f-w)+wet*w); }
                 { float dry=s; float wet=eq.processSample(s); float w=fE.next(); s = fE.isWet()? wet : (fE.isDry()? dry : dry*(1.0f-w)+wet*w); }
                 data[i]=s; }
         }
